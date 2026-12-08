@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TripSplit — Collaborative Multi-Stop Trip & Expense Ledger</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Navigation -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand-group">
+          <a href="/" class="brand-logo" id="brandHomeLink">
+            <span class="brand-mark" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                <circle cx="5" cy="18" r="3" fill="#D94E28"/>
+                <circle cx="19" cy="6" r="3" fill="#18181B"/>
+                <path d="M7.5 16.5C11 14 13 10 16.5 7.5" stroke="#18181B" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 3"/>
+              </svg>
+            </span>
+            <span class="brand-name">TripSplit</span>
+          </a>
+          <div class="live-pill" id="liveSyncBadge" title="Real-time multi-user sync">
+            <span class="pulse-dot"></span>
+            <span id="liveSyncText">Synced</span>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <div class="actor-switcher" id="actorSwitcherWrap" style="display:none;">
+            <label for="actorSelect" class="actor-label">Acting as</label>
+            <select id="actorSelect" class="actor-select"></select>
+          </div>
+          <button class="btn btn-ghost btn-sm" id="openJoinModalBtn">Join Code</button>
+          <button class="btn btn-primary btn-sm" id="openCreateModalBtn">+ New Trip</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="main-container" id="mainContainer">
+      <!-- Loading Skeleton -->
+      <div id="loadingState" class="loading-state">
+        <div class="spinner"></div>
+        <p>Loading your trip ledger...</p>
+      </div>
+
+      <!-- Error Banner -->
+      <div id="errorBanner" class="error-banner" style="display:none;"></div>
+
+      <!-- Active Trip Workspace -->
+      <div id="tripWorkspace" style="display:none;">
+        <!-- Trip Hero Header -->
+        <section class="trip-hero card">
+          <div class="trip-hero-top">
+            <div>
+              <div class="trip-badges">
+                <span class="status-badge" id="tripStatusBadge">Active Trip</span>
+                <span class="code-badge" id="tripCodeBadge" title="Click to copy join code">CODE: RAJ2026</span>
+                <button class="copy-link-btn" id="copyInviteBtn" title="Copy shareable invite link">
+                  Share Link
+                </button>
+              </div>
+              <h1 class="trip-title" id="tripTitle">Rajasthan Trip</h1>
+              <p class="trip-subtitle" id="tripMeta">Delhi → Udaipur · Dec 1 – Dec 6, 2026 · INR (₹)</p>
+            </div>
+
+            <div class="hero-metrics">
+              <div class="hero-metric-box">
+                <span class="metric-label">Total Spend</span>
+                <span class="metric-value mono" id="heroTotalSpend">₹0</span>
+              </div>
+              <div class="hero-metric-box">
+                <span class="metric-label">Your Balance</span>
+                <span class="metric-value mono" id="heroMyBalance">₹0</span>
+              </div>
+              <div class="hero-actions">
+                <button class="btn btn-primary" id="quickAddExpenseBtn">+ Add Expense</button>
+                <button class="btn btn-outline" id="toggleTripStatusBtn" style="display:none;">Close Trip</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Live Balances Strip -->
+          <div class="balance-strip" id="balanceStrip"></div>
+        </section>
+
+        <!-- Trip Selector Bar (if multiple trips exist) -->
+        <div class="trip-switcher-bar" id="tripSwitcherBar"></div>
+
+        <!-- Navigation Tabs -->
+        <nav class="tab-bar" role="tablist">
+          <button class="tab-btn active" data-tab="route" role="tab">
+            <span>Route &amp; Stops</span>
+            <span class="tab-count" id="tabCountStops">0</span>
+          </button>
+          <button class="tab-btn" data-tab="expenses" role="tab">
+            <span>Expenses</span>
+            <span class="tab-count" id="tabCountExpenses">0</span>
+          </button>
+          <button class="tab-btn" data-tab="members" role="tab">
+            <span>Group</span>
+            <span class="tab-count" id="tabCountMembers">0</span>
+          </button>
+          <button class="tab-btn" data-tab="settlement" role="tab">
+            <span>Analytics &amp; Settle</span>
+          </button>
+        </nav>
+
+        <!-- TAB 1: ROUTE & STOPS -->
+        <section id="tab-route" class="tab-panel active">
+          <div class="route-layout">
+            <!-- Animated Route Map Card -->
+            <div class="card map-card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Live Journey Map</h2>
+                  <p class="card-desc">Animated route path with multi-modal legs</p>
+                </div>
+                <button class="btn btn-sm btn-outline" id="addStopEndBtn">+ Add Stop</button>
+              </div>
+              <div class="svg-map-wrap" id="routeMapContainer"></div>
+              <div class="map-legend">
+                <span><i class="legend-dot origin"></i> Origin</span>
+                <span><i class="legend-dot mid"></i> Stopover</span>
+                <span><i class="legend-dot dest"></i> Destination</span>
+                <span class="legend-tip">Click any stop pin for local food &amp; sights</span>
+              </div>
+            </div>
+
+            <!-- Interactive Stop Timeline -->
+            <div class="card timeline-card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Itinerary &amp; Travel Modes</h2>
+                  <p class="card-desc">Insert stops anywhere, reorder, or switch transit mode</p>
+                </div>
+              </div>
+              <div class="stops-timeline" id="stopsTimeline"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: EXPENSES -->
+        <section id="tab-expenses" class="tab-panel">
+          <div class="card">
+            <div class="card-header wrap-header">
+              <div>
+                <h2 class="card-title">Shared Expense Ledger</h2>
+                <p class="card-desc">Late joiners and early leavers are automatically protected by date</p>
+              </div>
+              <div class="expense-filters">
+                <select id="filterCategory" class="input-sm">
+                  <option value="all">All Categories</option>
+                  <option value="stay">Stay</option>
+                  <option value="food">Food</option>
+                  <option value="transport">Transport</option>
+                  <option value="activities">Activities</option>
+                  <option value="shopping">Shopping</option>
+                  <option value="other">Other</option>
+                </select>
+                <button class="btn btn-primary btn-sm" id="addExpenseTabBtn">+ Log Expense</button>
+              </div>
+            </div>
+            <div id="expensesList" class="expenses-list"></div>
+          </div>
+        </section>
+
+        <!-- TAB 3: GROUP & MEMBERS -->
+        <section id="tab-members" class="tab-panel">
+          <div class="two-col-grid">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Trip Roster &amp; Roles</h2>
+                  <p class="card-desc">Admins can mark members left/inactive or promote roles</p>
+                </div>
+              </div>
+              <div id="membersList" class="members-list"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Invite or Add Late Joiner</h2>
+                  <p class="card-desc">Share the link below or add someone mid-trip with their join date</p>
+                </div>
+              </div>
+              <div class="invite-box">
+                <div class="invite-code-display">
+                  <span class="mono" id="inviteCodeLarge">RAJ2026</span>
+                  <button class="btn btn-sm btn-outline" id="copyCodeLargeBtn">Copy Code</button>
+                </div>
+                <p class="invite-url-text mono" id="inviteUrlPreview"></p>
+              </div>
+
+              <form id="addMemberForm" class="stack-form">
+                <h3>Add Member / Simulate Mid-Trip Join</h3>
+                <div class="form-row">
+                  <label>Member Name
+                    <input type="text" id="newMemberName" placeholder="e.g. Kabir" required />
+                  </label>
+                  <label>Join Date &amp; Time
+                    <input type="datetime-local" id="newMemberJoinDate" />
+                  </label>
+                </div>
+                <button type="submit" class="btn btn-primary">Add to Trip</button>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: ANALYTICS & SETTLEMENT -->
+        <section id="tab-settlement" class="tab-panel">
+          <div class="settlement-banner" id="settlementStatusBanner"></div>
+
+          <div class="kpi-grid" id="analyticsKpiGrid"></div>
+
+          <div class="charts-grid">
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Category Breakdown</h2>
+              </div>
+              <div id="categoryChartWrap" class="chart-wrap"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Day-Wise Spending Trend</h2>
+              </div>
+              <div id="dayTrendChartWrap" class="chart-wrap"></div>
+            </div>
+          </div>
+
+          <div class="two-col-grid" style="margin-top: 1.25rem;">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Paid vs. Actually Consumed</h2>
+                  <p class="card-desc">Comparing out-of-pocket payments against true consumption</p>
+                </div>
+              </div>
+              <div id="paidVsConsumedWrap"></div>
+            </div>
+
+            <div class="card settlement-card">
+              <div class="card-header wrap-header">
+                <div>
+                  <h2 class="card-title">Minimised Settlement Plan</h2>
+                  <p class="card-desc">Circular debts simplified into minimum transfers</p>
+                </div>
+                <div class="settlement-actions">
+                  <button class="btn btn-sm btn-outline" id="copySettlementBtn">Copy Text</button>
+                  <a class="btn btn-sm btn-outline" id="exportCsvBtn" href="#" download>Export CSV</a>
+                </div>
+              </div>
+              <div id="settlementPlanWrap"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Toast Notification -->
+    <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+    <!-- MODAL: Create Trip -->
+    <div id="createTripModal" class="modal-backdrop" style="display:none;">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2>Create a New Trip</h2>
+          <button class="modal-close" data-close-modal="createTripModal">&times;</button>
+        </div>
+        <form id="createTripForm" class="stack-form">
+          <label>Trip Name
+            <input type="text" id="createTripName" placeholder="e.g. Goa Weekend" required />
+          </label>
+          <div class="form-row">
+            <label>Origin
+              <input type="text" id="createTripOrigin" placeholder="e.g. Mumbai" required />
+            </label>
+            <label>Destination
+              <input type="text" id="createTripDest" placeholder="e.g. Goa" required />
+            </label>
+          </div>
+          <div class="form-row">
+            <label>Start Date
+              <input type="date" id="createTripStart" required />
+            </label>
+            <label>End Date
+              <input type="date" id="createTripEnd" required />
+            </label>
+          </div>
+          <div class="form-row">
+            <label>Base Currency
+              <select id="createTripCurrency">
+                <option value="INR">INR (₹)</option>
+                <option value="USD">USD ($)</option>
+                <option value="EUR">EUR (€)</option>
+                <option value="GBP">GBP (£)</option>
+                <option value="JPY">JPY (¥)</option>
+              </select>
+            </label>
+            <label>Your Name (Trip Admin)
+              <input type="text" id="createTripAdmin" placeholder="e.g. Aman" required />
+            </label>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-ghost" data-close-modal="createTripModal">Cancel</button>
+            <button type="submit" class="btn btn-primary">Create Trip</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- MODAL: Join Trip -->
+    <div id="joinTripModal" class="modal-backdrop" style="display:none;">
+      <div class="modal-card modal-sm">
+        <div class="modal-header">
+          <h2>Join a Trip</h2>
+          <button class="modal-close" data-close-modal="joinTripModal">&times;</button>
+        </div>
+        <form id="joinTripForm" class="stack-form">
+          <label>Trip Join Code
+            <input type="text" id="joinTripCodeInput" placeholder="e.g. RAJ2026" style="text-transform:uppercase;" required />
+          </label>
+          <label>Your Name
+            <input type="text" id="joinTripNameInput" placeholder="Enter your name" required />
+          </label>
+          <label>Join Date &amp; Time (defaults to now)
+            <input type="datetime-local" id="joinTripDateInput" />
+          </label>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-ghost" data-close-modal="joinTripModal">Cancel</button>
+            <button type="submit" class="btn btn-primary">Join Trip</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- MODAL: Add / Edit Stop -->
+    <div id="stopModal" class="modal-backdrop" style="display:none;">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 id="stopModalTitle">Add Stop</h2>
+          <button class="modal-close" data-close-modal="stopModal">&times;</button>
+        </div>
+        <form id="stopForm" class="stack-form">
+          <input type="hidden" id="stopFormId" />
+          <input type="hidden" id="stopFormInsertIndex" />
+          <label>Stop / City Name
+            <input type="text" id="stopNameInput" placeholder="e.g. Ajmer" required />
+          </label>
+          <div class="form-row">
+            <label>Planned Arrival
+              <input type="datetime-local" id="stopArrivalInput" />
+            </label>
+            <label>Planned Departure
+              <input type="datetime-local" id="stopDepartureInput" />
+            </label>
+          </div>
+          <div class="form-row">
+            <label>Duration of Stay
+              <input type="text" id="stopDurationInput" placeholder="e.g. 2 nights or 4 hours" />
+            </label>
+            <label>Travel Mode to Next Stop
+              <select id="stopModeInput">
+                <option value="car">Car / Cab</option>
+                <option value="train">Train</option>
+                <option value="bus">Bus</option>
+                <option value="flight">Flight</option>
+                <option value="bike">Bike / Two-wheeler</option>
+                <option value="walking">Walking</option>
+              </select>
+            </label>
+          </div>
+          <label>Notes
+            <textarea id="stopNotesInput" rows="2" placeholder="Tickets, stay details, or sights..."></textarea>
+          </label>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-ghost" data-close-modal="stopModal">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="stopFormSubmitBtn">Save Stop</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- MODAL: Add Expense -->
+    <div id="expenseModal" class="modal-backdrop" style="display:none;">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2>Add Shared Expense</h2>
+          <button class="modal-close" data-close-modal="expenseModal">&times;</button>
+        </div>
+        <form id="expenseForm" class="stack-form">
+          <label>Title
+            <input type="text" id="expTitleInput" placeholder="e.g. Dinner at Chokhi Dhani" required />
+          </label>
+          <div class="form-row">
+            <label>Amount
+              <input type="number" step="0.01" min="0.01" id="expAmountInput" placeholder="0.00" required />
+            </label>
+            <label>Category
+              <select id="expCategoryInput">
+                <option value="food">Food</option>
+                <option value="stay">Stay</option>
+                <option value="transport">Transport</option>
+                <option value="activities">Activities</option>
+                <option value="shopping">Shopping</option>
+                <option value="other">Other</option>
+              </select>
+            </label>
+          </div>
+          <div class="form-row">
+            <label>Date
+              <input type="date" id="expDateInput" required />
+            </label>
+            <label>Paid By
+              <select id="expPaidBySelect" required></select>
+            </label>
+          </div>
+
+          <div class="checkbox-row">
+            <label class="inline-check">
+              <input type="checkbox" id="expFixedUpfront" />
+              <span>Inherent / fixed cost known in advance (hotel, booking, tickets)</span>
+            </label>
+          </div>
+
+          <div class="split-type-tabs">
+            <button type="button" class="split-tab active" data-split="equal">Equal Split</button>
+            <button type="button" class="split-tab" data-split="exact">Exact Amounts</button>
+          </div>
+
+          <div id="expParticipantsWrap" class="participants-box"></div>
+
+          <div id="expAdminOverrideBox" class="override-alert" style="display:none;">
+            <label class="inline-check">
+              <input type="checkbox" id="expAdminOverrideCheck" />
+              <span>Admin Override: Explicitly include member(s) who joined after or left before this date</span>
+            </label>
+          </div>
+
+          <div id="expSplitSummary" class="split-preview-bar mono"></div>
+
+          <div class="modal-footer">
+            <button type="button" class="btn btn-ghost" data-close-modal="expenseModal">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Expense</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
